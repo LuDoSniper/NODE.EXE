@@ -1,5 +1,5 @@
 .env
-.database.db
+*.db
 
 /node_modules/
 /generated/
