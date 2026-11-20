@@ -80,3 +80,7 @@ router.post("/login", limiter, async (req, res) => {
     }
 });
 
+router.post("/logout", (_, res) => {
+    res.clearCookie("token", { path: "/" });
+    res.redirect(303, "/login");
+});

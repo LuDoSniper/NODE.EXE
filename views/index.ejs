@@ -5,6 +5,16 @@
     <title><%= title %></title>
   </head>
   <body>
+    <% if (user) { %>
+        <p>Connecté : <%= user.email %> (<%= user.role %>)</p>
+
+        <form method="POST" action="/logout">
+            <button type="submit">Se déconnecter</button>
+        </form>
+    <% } else { %>
+        <a href="/login">Se connecter</a>
+    <% } %>
+
     <h1><%= title %></h1>
     <p>Bienvenue sur NODE.EXE</p>
   </body>
