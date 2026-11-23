@@ -1,7 +1,13 @@
 import { prisma } from "../db.ts";
 import type { CreateTicketInput } from "../schemas/tickets.schema.ts";
-import type { Prisma, TicketStatus } from "../../generated/prisma/client.ts";
+import type { Prisma, TicketPriority, TicketStatus } from "../../generated/prisma/client.ts";
 import type { AuthenticatedUser } from "../types/auth.ts";
+
+const priorityOrder: Record<TicketPriority, number> = {
+    LOW: 1,
+    MEDIUM: 2,
+    HIGH: 3,
+};
 
 export const createTicket = async (data: CreateTicketInput, authorId: number) => {
     return prisma.ticket.create({
@@ -23,7 +29,7 @@ export const listTickets = async (
     if (user.role === "USER") where.authorId = user.id;
     if (status !== undefined) where.status = status;
     
-    return prisma.ticket.findMany({
+    const tickets = await prisma.ticket.findMany({
         where,
         include: {
             _count: {
@@ -31,4 +37,19 @@ export const listTickets = async (
             },
         },
     });
+
+    tickets.sort((a, b) => {
+        if (user.role === "USER") return b.createdAt.getTime() - a.createdAt.getTime();
+
+        let res = (a.assignedTechId !== null ? 1 : 0) - (b.assignedTechId !== null ? 1 : 0);
+        if (res !== 0) return res;
+
+        res = priorityOrder[b.priority] - priorityOrder[a.priority]; // DESC
+        if (res !== 0) return res;
+
+        return b.createdAt.getTime() - a.createdAt.getTime() || // DESC
+            a.id - b.id; // Cas vraiment exceptionnel, mais permet de garder un ordre stable
+    });
+
+    return tickets;
 };
