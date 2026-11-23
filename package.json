@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "pretest": "cross-env DATABASE_URL=file:./data/test.db prisma migrate reset --force",
-    "test": "cross-env DATABASE_URL=file:./data/test.db JWT_SECRET=test-secret tsx --test tests/auth.test.ts"
+    "test": "cross-env DATABASE_URL=file:./data/test.db JWT_SECRET=test-secret tsx --test --test-concurrency=1 tests/auth.test.ts tests/tickets.test.ts"
   },
   "keywords": [],
   "type": "module",

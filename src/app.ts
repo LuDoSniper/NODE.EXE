@@ -5,6 +5,7 @@ import morgan from "morgan";
 
 import { router as siteRouter } from "./routes/site.routes.ts";
 import { router as authRouter } from "./routes/auth.routes.ts";
+import { router as ticketsRouter } from "./routes/tickets.route.ts";
 import { errorHandler, notFound } from "./middlewares/errors.ts";
 import { loadUser } from "./middlewares/auth.ts";
 import { isProduction } from "./config/env.ts";
@@ -25,6 +26,7 @@ app.use(loadUser);
 
 app.use("/", siteRouter);
 app.use("/", authRouter);
+app.use("/api/tickets", ticketsRouter);
 
 app.use(notFound);
 app.use(errorHandler);
