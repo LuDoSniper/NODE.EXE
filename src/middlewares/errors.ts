@@ -17,6 +17,7 @@ export const errorHandler: ErrorRequestHandler = (err, _, res, next) => {
 
     if (err instanceof HttpError && err.status === 401) {
         res.status(401).json({ error: "Invalid credentials" })
+        return;
     }
 
     console.error(err);
