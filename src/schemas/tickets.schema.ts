@@ -7,3 +7,9 @@ export const createTicketSchema = z.object({
 });
 
 export type CreateTicketInput = z.infer<typeof createTicketSchema>;
+
+export const listTicketsQuerySchema = z.object({
+    status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]).optional(),
+});
+
+export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;

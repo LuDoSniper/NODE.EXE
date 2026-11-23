@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { requireAuth } from "../middlewares/auth.ts";
 import { validate } from "../middlewares/validate.ts";
-import { createTicketSchema, type CreateTicketInput } from "../schemas/tickets.schema.ts";
-import { createTicket } from "../services/tickets.service.ts";
+import { createTicketSchema, listTicketsQuerySchema, type CreateTicketInput } from "../schemas/tickets.schema.ts";
+import { createTicket, listTickets } from "../services/tickets.service.ts";
 
 export const router = Router();
 
@@ -17,3 +17,16 @@ router.post<{}, unknown, CreateTicketInput>(
         return res.status(201).json(ticket);
     }
 );
+
+router.get("/", requireAuth, async (req, res) => {
+    if (!req.user) return res.status(401).json({ message: "Unauthorized" });
+
+    const result = listTicketsQuerySchema.safeParse(req.query);
+    if (!result.success) return res.status(400).json({
+        error: "Invalid query parameters",
+        details: result.error.issues,
+    });
+
+    const tickets = await listTickets(req.user, result.data.status);
+    return res.status(200).json(tickets);
+});
