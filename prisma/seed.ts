@@ -25,11 +25,11 @@ async function ensureDemoTicket(
 ) {
     const existing = await prisma.ticket.findFirst({
         where: { title, authorId },
-        select: { id: true },
+        select: { id: true, publicId: true },
     });
 
     if (existing) return existing;
-    return prisma.ticket.create({ data, select: { id: true } });
+    return prisma.ticket.create({ data, select: { id: true, publicId: true } });
 }
 
 async function main() {

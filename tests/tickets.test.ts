@@ -7,15 +7,40 @@ import request from "supertest";
 import { app } from "../src/app.ts";
 import { prisma } from "../src/db.ts";
 import { signToken } from "../src/services/auth.service.ts";
+import type { TicketPriority, TicketStatus } from "../generated/prisma/client.ts";
 
 let authorId: number;
 let otherUserId: number;
 let authCookie: string;
+let techCookie: string;
+let adminCookie: string;
+
+let otherTicketPublicId: string;
+let commentedTicketPublicId: string;
+let expectedSortPublicIds: string[];
+
+const uuidV7Regex = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const validTicket = {
     title: "Problème de connexion",
     description: "Impossible de me connecter au réseau depuis ce matin.",
     priority: "HIGH",
+};
+
+type TicketResponse = {
+    publicId: string;
+    title: string;
+    description: string;
+    priority: TicketPriority;
+    status: TicketStatus;
+    isAssigned: boolean;
+    createdAt: string;
+    updatedAt: string;
+    resolvedAt: string | null;
+};
+
+type TicketListResponse = TicketResponse & {
+    commentCount: number;
 };
 
 before(async () => {
@@ -40,9 +65,117 @@ before(async () => {
         },
     });
 
+    const tech = await prisma.user.create({
+        data: {
+            email: "tickets.tech@tests.nodeexe.test",
+            passwordHash,
+            role: "TECH",
+        },
+    });
+
+    const admin = await prisma.user.create({
+        data: {
+            email: "tickets.admin@tests.nodeexe.test",
+            passwordHash,
+            role: "ADMIN",
+        },
+    });
+
     authorId = author.id;
     otherUserId = otherUser.id;
+
     authCookie = `token=${signToken({ id: authorId })}`;
+    techCookie = `token=${signToken({ id: tech.id })}`;
+    adminCookie = `token=${signToken({ id: admin.id })}`;
+
+    // Tickets avec des priorités, dates et assignations différentes pour tester le tri
+    const createFixture = (
+        title: string,
+        priority: TicketPriority,
+        createdAt: string,
+        assignedTechId: number | null = null
+    ) => {
+        return prisma.ticket.create({
+            data: {
+                title,
+                description: "Ticket de démonstration pour les tests.",
+                authorId,
+                priority,
+                createdAt: new Date(createdAt),
+                assignedTechId,
+            },
+        });
+    };
+
+    const highRecent = await createFixture(
+        "HIGH récent",
+        "HIGH",
+        "2026-11-15T12:00:00.000Z"
+    );
+
+    const highOld = await createFixture(
+        "HIGH ancien",
+        "HIGH",
+        "2026-11-10T12:00:00.000Z"
+    );
+
+    const medium = await createFixture(
+        "MEDIUM non assigné",
+        "MEDIUM",
+        "2026-11-16T12:00:00.000Z"
+    );
+
+    const low = await createFixture(
+        "LOW non assigné",
+        "LOW",
+        "2026-11-17T12:00:00.000Z"
+    );
+
+    const assignedHigh = await createFixture(
+        "HIGH assigné",
+        "HIGH",
+        "2026-11-18T12:00:00.000Z",
+        tech.id
+    );
+
+    expectedSortPublicIds = [
+        highRecent.publicId,
+        highOld.publicId,
+        medium.publicId,
+        low.publicId,
+        assignedHigh.publicId,
+    ];
+
+    commentedTicketPublicId = highRecent.publicId;
+
+    // Ticket appartenant à un autre utilisateur
+    const otherTicket = await prisma.ticket.create({
+        data: {
+            title: "Ticket d'un autre utilisateur",
+            description: "Ce ticket ne doit pas être visible par notre USER.",
+            authorId: otherUserId,
+            status: "RESOLVED",
+            priority: "LOW",
+        },
+    });
+
+    otherTicketPublicId = otherTicket.publicId;
+
+    // Commentaires pour vérifier le compteur
+    await prisma.comment.createMany({
+        data: [
+            {
+                content: "Premier commentaire",
+                ticketId: highRecent.id,
+                authorId,
+            },
+            {
+                content: "Deuxième commentaire",
+                ticketId: highRecent.id,
+                authorId,
+            },
+        ],
+    });
 });
 
 after(async () => {
@@ -56,7 +189,7 @@ test("POST /api/tickets refuse un visiteur", async () => {
         .expect(401);
 });
 
-test("POST /api/tickets crée un ticket", async () => {
+test("POST /api/tickets crée un ticket avec un UUID public", async () => {
     const response = await request(app)
         .post("/api/tickets")
         .set("Cookie", authCookie)
@@ -68,10 +201,17 @@ test("POST /api/tickets crée un ticket", async () => {
 
     assert.equal(response.body.title, "Problème de connexion");
     assert.equal(response.body.priority, "MEDIUM");
-    assert.equal(response.body.authorId, authorId);
+    assert.equal(response.body.status, "OPEN");
+    assert.equal(response.body.isAssigned, false);
+
+    assert.match(response.body.publicId, uuidV7Regex);
+
+    assert.equal("id" in response.body, false);
+    assert.equal("authorId" in response.body, false);
+    assert.equal("assignedTechId" in response.body, false);
 
     const ticket = await prisma.ticket.findUniqueOrThrow({
-        where: { id: response.body.id },
+        where: { publicId: response.body.publicId },
     });
 
     assert.equal(ticket.authorId, authorId);
@@ -108,24 +248,188 @@ test("POST /api/tickets refuse les données invalides", async () => {
         .expect(400);
 });
 
-test("Un utilisateur ne peut pas usurper l'auteur d'un ticket", async () => {
+test("Un utilisateur ne peut pas usurper l'auteur ou l'identifiant public d'un ticket", async () => {
+    const forgedPublicId = "019b0123-4567-7abc-8def-0123456789ab";
+
     const response = await request(app)
         .post("/api/tickets")
         .set("Cookie", authCookie)
         .send({
             ...validTicket,
+            publicId: forgedPublicId,
             authorId: otherUserId,
             status: "RESOLVED",
             assignedTechId: otherUserId,
         })
         .expect(201);
 
+    assert.match(response.body.publicId, uuidV7Regex);
+    assert.notEqual(response.body.publicId, forgedPublicId);
+
     const ticket = await prisma.ticket.findUniqueOrThrow({
-        where: { id: response.body.id },
+        where: { publicId: response.body.publicId },
     });
 
     assert.equal(ticket.authorId, authorId);
     assert.notEqual(ticket.authorId, otherUserId);
     assert.equal(ticket.status, "OPEN");
     assert.equal(ticket.assignedTechId, null);
+    assert.equal(ticket.publicId, response.body.publicId);
+});
+
+test("GET /api/tickets refuse un visiteur", async () => {
+    await request(app)
+        .get("/api/tickets")
+        .expect(401);
+});
+
+test("Un USER ne voit que ses propres tickets", async () => {
+    const response = await request(app)
+        .get("/api/tickets")
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    const authorTickets = await prisma.ticket.findMany({
+        where: { authorId },
+        select: { publicId: true },
+    });
+
+    const expectedPublicIds = authorTickets.map((ticket) => ticket.publicId);
+    const actualPublicIds = tickets.map((ticket) => ticket.publicId);
+
+    assert.ok(tickets.length > 0);
+    assert.equal(actualPublicIds.length, expectedPublicIds.length);
+
+    assert.deepEqual(
+        new Set(actualPublicIds),
+        new Set(expectedPublicIds)
+    );
+
+    assert.ok(!actualPublicIds.includes(otherTicketPublicId));
+});
+
+test("Un TECH et un ADMIN peuvent consulter tous les tickets", async () => {
+    for (const cookie of [techCookie, adminCookie]) {
+        const response = await request(app)
+            .get("/api/tickets")
+            .set("Cookie", cookie)
+            .expect(200);
+
+        const tickets = response.body as TicketListResponse[];
+
+        assert.ok(tickets.some((ticket) => ticket.publicId === commentedTicketPublicId));
+        assert.ok(tickets.some((ticket) => ticket.publicId === otherTicketPublicId));
+    }
+});
+
+test("GET /api/tickets filtre les tickets par statut", async () => {
+    const response = await request(app)
+        .get("/api/tickets?status=OPEN")
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    assert.ok(tickets.length > 0);
+    assert.ok(tickets.every((ticket) => ticket.status === "OPEN"));
+
+    const resolvedResponse = await request(app)
+        .get("/api/tickets?status=RESOLVED")
+        .set("Cookie", techCookie)
+        .expect(200);
+
+    const resolvedTickets = resolvedResponse.body as TicketListResponse[];
+
+    assert.ok(resolvedTickets.some((ticket) => ticket.publicId === otherTicketPublicId));
+    assert.ok(resolvedTickets.every((ticket) => ticket.status === "RESOLVED"));
+});
+
+test("GET /api/tickets refuse un statut invalide", async () => {
+    await request(app)
+        .get("/api/tickets?status=INVALID")
+        .set("Cookie", authCookie)
+        .expect(400);
+
+    await request(app)
+        .get("/api/tickets?status=OPEN&status=CLOSED")
+        .set("Cookie", authCookie)
+        .expect(400);
+});
+
+test("Un TECH voit les tickets non assignés, puis par priorité, puis par date", async () => {
+    const response = await request(app)
+        .get("/api/tickets")
+        .set("Cookie", techCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    const sortedFixtures = tickets
+        .filter((ticket) => expectedSortPublicIds.includes(ticket.publicId))
+        .map((ticket) => ticket.publicId);
+
+    assert.deepEqual(sortedFixtures, expectedSortPublicIds);
+});
+
+test("Un USER voit ses tickets du plus récent au plus ancien", async () => {
+    const response = await request(app)
+        .get("/api/tickets")
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    assert.ok(tickets.length > 1);
+
+    for (let i = 1; i < tickets.length; i++) {
+        const previous = tickets[i - 1];
+        const current = tickets[i];
+
+        assert.ok(previous);
+        assert.ok(current);
+
+        assert.ok(
+            Date.parse(previous.createdAt) >= Date.parse(current.createdAt),
+            "Les tickets doivent être classés par date décroissante"
+        );
+    }
+});
+
+test("GET /api/tickets expose uniquement les propriétés publiques", async () => {
+    const response = await request(app)
+        .get("/api/tickets")
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    assert.ok(tickets.length > 0);
+
+    for (const ticket of tickets) {
+        assert.match(ticket.publicId, uuidV7Regex);
+
+        assert.equal("id" in ticket, false);
+        assert.equal("authorId" in ticket, false);
+        assert.equal("assignedTechId" in ticket, false);
+        assert.equal("_count" in ticket, false);
+
+        assert.equal(typeof ticket.isAssigned, "boolean");
+        assert.equal(typeof ticket.commentCount, "number");
+    }
+});
+
+test("GET /api/tickets inclut le nombre de commentaires", async () => {
+    const response = await request(app)
+        .get("/api/tickets")
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const tickets = response.body as TicketListResponse[];
+
+    const ticket = tickets.find((ticket) => ticket.publicId === commentedTicketPublicId);
+
+    assert.ok(ticket, "Le ticket avec commentaires doit exister");
+    assert.equal(ticket.commentCount, 2);
 });

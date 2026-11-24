@@ -3,6 +3,7 @@ import { requireAuth } from "../middlewares/auth.ts";
 import { validate } from "../middlewares/validate.ts";
 import { createTicketSchema, listTicketsQuerySchema, type CreateTicketInput } from "../schemas/tickets.schema.ts";
 import { createTicket, listTickets } from "../services/tickets.service.ts";
+import { toPublicTicket } from "../serializers/ticket.serializer.ts";
 
 export const router = Router();
 
@@ -14,7 +15,7 @@ router.post<{}, unknown, CreateTicketInput>(
         if (!req.user) return res.status(401).json({ message: "Unauthorized" });
 
         const ticket = await createTicket(req.body, req.user.id);
-        return res.status(201).json(ticket);
+        return res.status(201).json(toPublicTicket(ticket));
     }
 );
 
@@ -28,5 +29,8 @@ router.get("/", requireAuth, async (req, res) => {
     });
 
     const tickets = await listTickets(req.user, result.data.status);
-    return res.status(200).json(tickets);
+    return res.status(200).json(tickets.map((ticket) => ({
+        ...toPublicTicket(ticket),
+        commentCount: ticket._count.comments,
+    })));
 });
