@@ -43,6 +43,17 @@ type TicketListResponse = TicketResponse & {
     commentCount: number;
 };
 
+type TicketDetailResponse = TicketResponse & {
+    comments: {
+        content: string;
+        createdAt: string;
+        author: {
+            email: string;
+            role: "USER" | "TECH" | "ADMIN";
+        };
+    }[];
+};
+
 before(async () => {
     // Double garde fou pour être sûr de ne pas executer les tests sur la db de prod
     if (process.env.NODE_ENV !== "test" || !process.env.DATABASE_URL?.includes("test")) {
@@ -161,18 +172,20 @@ before(async () => {
 
     otherTicketPublicId = otherTicket.publicId;
 
-    // Commentaires pour vérifier le compteur
+    // Commentaires insérés dans le désordre pour tester le classement chronologique
     await prisma.comment.createMany({
         data: [
+            {
+                content: "Deuxième commentaire",
+                ticketId: highRecent.id,
+                authorId: tech.id,
+                createdAt: new Date("2026-11-15T12:10:00.000Z"),
+            },
             {
                 content: "Premier commentaire",
                 ticketId: highRecent.id,
                 authorId,
-            },
-            {
-                content: "Deuxième commentaire",
-                ticketId: highRecent.id,
-                authorId,
+                createdAt: new Date("2026-11-15T12:05:00.000Z"),
             },
         ],
     });
@@ -432,4 +445,166 @@ test("GET /api/tickets inclut le nombre de commentaires", async () => {
 
     assert.ok(ticket, "Le ticket avec commentaires doit exister");
     assert.equal(ticket.commentCount, 2);
+});
+
+test("GET /api/tickets/:publicId refuse un visiteur", async () => {
+    await request(app)
+        .get(`/api/tickets/${commentedTicketPublicId}`)
+        .expect(401);
+});
+
+test("GET /api/tickets/:publicId refuse les identifiants invalides", async () => {
+    await request(app)
+        .get("/api/tickets/123")
+        .set("Cookie", authCookie)
+        .expect(400);
+
+    await request(app)
+        .get("/api/tickets/not-an-uuid")
+        .set("Cookie", authCookie)
+        .expect(400);
+
+    await request(app)
+        .get("/api/tickets/f47ac10b-58cc-4372-a567-0e02b2c3d479")
+        .set("Cookie", authCookie)
+        .expect(400);
+});
+
+test("GET /api/tickets/:publicId retourne 404 pour un ticket inexistant", async () => {
+    const missingPublicId = "019b0123-4567-7abc-8def-0123456789ab";
+
+    const response = await request(app)
+        .get(`/api/tickets/${missingPublicId}`)
+        .set("Cookie", techCookie)
+        .expect(404);
+
+    assert.deepEqual(response.body, {
+        message: "Ticket not found",
+    });
+});
+
+test("Un USER peut consulter son propre ticket", async () => {
+    const response = await request(app)
+        .get(`/api/tickets/${commentedTicketPublicId}`)
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const ticket = response.body as TicketDetailResponse;
+
+    assert.equal(ticket.publicId, commentedTicketPublicId);
+    assert.equal(ticket.title, "HIGH récent");
+    assert.equal(ticket.priority, "HIGH");
+    assert.equal(ticket.status, "OPEN");
+    assert.equal(ticket.isAssigned, false);
+    assert.match(ticket.publicId, uuidV7Regex);
+
+    assert.ok(Array.isArray(ticket.comments));
+    assert.equal(ticket.comments.length, 2);
+});
+
+test("Un USER ne peut pas consulter le ticket d'un autre utilisateur", async () => {
+    const inaccessibleResponse = await request(app)
+        .get(`/api/tickets/${otherTicketPublicId}`)
+        .set("Cookie", authCookie)
+        .expect(404);
+
+    const missingResponse = await request(app)
+        .get("/api/tickets/019b0123-4567-7abc-8def-0123456789ab")
+        .set("Cookie", authCookie)
+        .expect(404);
+
+    assert.deepEqual(inaccessibleResponse.body, missingResponse.body);
+});
+
+test("Un TECH et un ADMIN peuvent consulter le ticket d'un autre utilisateur", async () => {
+    for (const cookie of [techCookie, adminCookie]) {
+        const response = await request(app)
+            .get(`/api/tickets/${otherTicketPublicId}`)
+            .set("Cookie", cookie)
+            .expect(200);
+
+        const ticket = response.body as TicketDetailResponse;
+
+        assert.equal(ticket.publicId, otherTicketPublicId);
+        assert.equal(ticket.status, "RESOLVED");
+    }
+});
+
+test("GET /api/tickets/:publicId retourne les commentaires dans l'ordre chronologique", async () => {
+    const response = await request(app)
+        .get(`/api/tickets/${commentedTicketPublicId}`)
+        .set("Cookie", authCookie)
+        .expect(200);
+
+    const ticket = response.body as TicketDetailResponse;
+
+    assert.equal(ticket.comments.length, 2);
+
+    assert.deepEqual(
+        ticket.comments.map((comment) => comment.content),
+        ["Premier commentaire", "Deuxième commentaire"]
+    );
+
+    assert.equal(
+        ticket.comments[0]?.createdAt,
+        "2026-11-15T12:05:00.000Z"
+    );
+
+    assert.equal(
+        ticket.comments[1]?.createdAt,
+        "2026-11-15T12:10:00.000Z"
+    );
+
+    assert.deepEqual(ticket.comments[0]?.author, {
+        email: "tickets.author@tests.nodeexe.test",
+        role: "USER",
+    });
+
+    assert.deepEqual(ticket.comments[1]?.author, {
+        email: "tickets.tech@tests.nodeexe.test",
+        role: "TECH",
+    });
+});
+
+test("GET /api/tickets/:publicId n'expose aucune donnée interne ou sensible", async () => {
+    const response = await request(app)
+        .get(`/api/tickets/${commentedTicketPublicId}`)
+        .set("Cookie", techCookie)
+        .expect(200);
+
+    const ticket = response.body as TicketDetailResponse;
+
+    assert.equal("id" in ticket, false);
+    assert.equal("authorId" in ticket, false);
+    assert.equal("assignedTechId" in ticket, false);
+    assert.equal("passwordHash" in ticket, false);
+    assert.equal("_count" in ticket, false);
+
+    for (const comment of ticket.comments) {
+        assert.deepEqual(
+            Object.keys(comment).sort(),
+            ["author", "content", "createdAt"].sort()
+        );
+
+        assert.deepEqual(
+            Object.keys(comment.author).sort(),
+            ["email", "role"].sort()
+        );
+
+        assert.equal("id" in comment, false);
+        assert.equal("ticketId" in comment, false);
+        assert.equal("authorId" in comment, false);
+        assert.equal("passwordHash" in comment.author, false);
+    }
+});
+
+test("GET /api/tickets/:publicId retourne un tableau vide si le ticket n'a aucun commentaire", async () => {
+    const response = await request(app)
+        .get(`/api/tickets/${otherTicketPublicId}`)
+        .set("Cookie", techCookie)
+        .expect(200);
+
+    const ticket = response.body as TicketDetailResponse;
+
+    assert.deepEqual(ticket.comments, []);
 });

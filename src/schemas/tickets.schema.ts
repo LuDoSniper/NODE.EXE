@@ -13,3 +13,5 @@ export const listTicketsQuerySchema = z.object({
 });
 
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
+
+export const ticketPublicIdSchema = z.uuidv7();

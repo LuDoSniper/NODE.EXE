@@ -53,3 +53,34 @@ export const listTickets = async (
 
     return tickets;
 };
+
+export const getTicket = async (publicId: string, user: Pick<AuthenticatedUser, "id" | "role">) => {
+    const ticket = await prisma.ticket.findUnique({
+        where: { publicId },
+        include: {
+            comments: {
+                orderBy: [
+                    { createdAt: "asc"},
+                    { id: "asc"},
+                ],
+                select: {
+                    content: true,
+                    createdAt: true,
+                    author: {
+                        select: {
+                            email: true,
+                            role: true,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+    if (
+        !ticket ||
+        (user.role === "USER" && ticket.authorId !== user.id)
+    ) return null;
+
+    return ticket;
+};
