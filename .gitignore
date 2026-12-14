@@ -1,5 +1,6 @@
 .env
 *.db
+*.db.bak
 
 /node_modules/
 /generated/
