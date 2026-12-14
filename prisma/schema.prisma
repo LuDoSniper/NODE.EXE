@@ -43,6 +43,7 @@ model User {
 
 model Ticket {
   id          Int            @id @default(autoincrement())
+  publicId    String         @unique @default(uuid(7))
   title       String
   description String
   priority    TicketPriority @default(MEDIUM)
