@@ -1,21 +1,40 @@
-<!DOCTYPE html>
-<html lang="fr">
-  <head>
-    <meta charset="UTF-8" />
-    <title><%= title %></title>
-  </head>
-  <body>
-    <% if (user) { %>
-        <p>Connecté : <%= user.email %> (<%= user.role %>)</p>
-
-        <form method="POST" action="/logout">
-            <button type="submit">Se déconnecter</button>
+<%- include("header") %>
+<main>
+    <h1><%= user.role === "USER" ? "Mes tickets" : "Tous les tickets" %></h1>
+    <details>
+        <summary>Ouvrir un ticket</summary>
+        <form id="create">
+            <label>Titre <input name="title" minlength="5" maxlength="120" required></label>
+            <label>Description
+                <textarea name="description" minlength="10" maxlength="5000" required></textarea>
+            </label>
+            <label>Priorité
+                <select name="priority">
+                    <option value="LOW">Basse</option>
+                    <option value="MEDIUM" selected>Normale</option>
+                    <option value="HIGH">Haute</option>
+                </select>
+            </label>
+            <button>Créer le ticket</button>
         </form>
-    <% } else { %>
-        <a href="/login">Se connecter</a>
-    <% } %>
-
-    <h1><%= title %></h1>
-    <p>Bienvenue sur NODE.EXE</p>
-  </body>
+    </details>
+    <nav>
+        <a href="/" class="<%= !status ? 'active' : '' %>">Tous</a>
+        <% for (const [key, label] of Object.entries(labels)) { %>
+            <a href="/?status=<%= key %>" class="<%= status === key ? 'active' : '' %>"><%= label %></a>
+        <% } %>
+    </nav>
+    <section id="live" aria-live="polite">
+        <% if (!tickets.length) { %><p>Aucun ticket pour ce filtre.</p><% } %>
+        <% for (const t of tickets) { %>
+            <article>
+                <a href="/tickets/<%= t.publicId %>"><%= t.title %></a>
+                <p><%= labels[t.status] %> · <%= priorities[t.priority] %> ·
+                    <%= t.assignedTechId === null ? "Non attribué" : "Attribué" %></p>
+                <small><%= t.createdAt.toLocaleString("fr-FR") %> · Commentaires (<%= t._count.comments %>)</small>
+            </article>
+        <% } %>
+    </section>
+</main>
+</body>
 </html>

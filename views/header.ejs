@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hesias Helpdesk</title>
+    <link rel="stylesheet" href="/style.css">
+    <script defer src="/helpdesk.js"></script>
+</head>
+<body>
+    <nav>
+        <a href="/">Hesias Helpdesk</a>
+        <% if (user.role === "ADMIN") { %><a href="/admin">Comptes</a><% } %>
+        <span><%= user.email %> · <%= user.role %></span>
+        <form action="/logout" method="post"><button>Déconnexion</button></form>
+    </nav>
+    <p id="error" role="alert"></p>

@@ -59,6 +59,8 @@ export const getTicket = async (publicId: string, user: Pick<AuthenticatedUser, 
     const ticket = await prisma.ticket.findUnique({
         where: { publicId },
         include: {
+            assignedTech: { select: { email: true } },
+            author: { select: { email: true } },
             comments: {
                 orderBy: [
                     { createdAt: "asc"},

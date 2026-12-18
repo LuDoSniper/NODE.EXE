@@ -1,0 +1,40 @@
+<%- include("header") %>
+<main data-id="<%= ticket.publicId %>">
+    <h1><%= ticket.title %></h1>
+    <section id="live" aria-live="polite">
+        <article>
+            <strong><%= labels[ticket.status] %> · <%= priorities[ticket.priority] %></strong>
+            <p>Ouvert par <%= ticket.author.email %> · <%= ticket.assignedTech?.email ?? "Non attribué" %></p>
+            <p class="text"><%= ticket.description %></p>
+            <% if (user.role !== "USER") { %>
+                <% if (["OPEN", "IN_PROGRESS"].includes(ticket.status) &&
+                    (ticket.assignedTechId === null || (user.role === "ADMIN" && ticket.assignedTechId !== user.id))) { %>
+                    <button data-status="IN_PROGRESS">Prendre en charge</button>
+                <% } %>
+                <% if (ticket.status === "IN_PROGRESS") { %>
+                    <button data-status="RESOLVED">Résoudre</button>
+                <% } %>
+                <% if (ticket.status === "RESOLVED") { %>
+                    <button data-status="CLOSED">Fermer</button>
+                <% } %>
+            <% } %>
+            <% if (ticket.status === "RESOLVED" && user.id === ticket.authorId) { %>
+                <button data-status="OPEN">Rouvrir</button>
+            <% } %>
+        </article>
+        <h2>Commentaires (<%= ticket.comments.length %>)</h2>
+        <% for (const c of ticket.comments) { %>
+            <article>
+                <strong><%= c.author.email %> · <%= c.author.role %></strong>
+                <small><%= c.createdAt.toLocaleString("fr-FR") %></small>
+                <p class="text"><%= c.content %></p>
+            </article>
+        <% } %>
+    </section>
+    <form id="comment" <%= ticket.status === "CLOSED" ? "hidden" : "" %>>
+        <label>Réponse <textarea name="content" maxlength="5000" required></textarea></label>
+        <button>Commenter</button>
+    </form>
+</main>
+</body>
+</html>
