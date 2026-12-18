@@ -1,24 +1,32 @@
 <%- include("header") %>
 <main>
-    <h1>Comptes actifs</h1>
+    <h1 class="page-title">Comptes actifs</h1>
+    <p class="list-count"><%= accounts.length %> compte<%= accounts.length === 1 ? "" : "s" %></p>
     <% for (const account of accounts) { %>
-        <article>
-            <strong><%= account.email %> · <%= account.role %></strong>
-            <p><small>Inscrit le <%= account.createdAt.toLocaleDateString("fr-FR") %></small></p>
+        <article class="panel account">
+            <div class="account-info">
+                <strong><%= account.email %></strong>
+                <span class="role"><%= account.role %></span>
+                <p><small>Inscrit le <%= account.createdAt.toLocaleDateString("fr-FR") %></small></p>
+            </div>
             <% if (account.email !== user.email) { %>
-                <form action="/admin" method="post">
-                    <input type="hidden" name="email" value="<%= account.email %>">
-                    <select name="action" aria-label="Rôle de <%= account.email %>">
-                        <% for (const role of ["USER", "TECH", "ADMIN"]) { %>
-                            <option <%= role === account.role ? "selected" : "" %>><%= role %></option>
-                        <% } %>
-                    </select>
-                    <button>Enregistrer</button>
-                </form>
-                <form action="/admin" method="post" onsubmit="return confirm('Supprimer ce compte ?')">
-                    <input type="hidden" name="email" value="<%= account.email %>">
-                    <button name="action" class="danger" value="DELETE">Supprimer</button>
-                </form>
+                <div class="actions">
+                    <form action="/admin" method="post">
+                        <input type="hidden" name="email" value="<%= account.email %>">
+                        <select name="action" aria-label="Rôle de <%= account.email %>">
+                            <% for (const role of ["USER", "TECH", "ADMIN"]) { %>
+                                <option <%= role === account.role ? "selected" : "" %>><%= role %></option>
+                            <% } %>
+                        </select>
+                        <button>Enregistrer</button>
+                    </form>
+                    <form action="/admin" method="post" onsubmit="return confirm('Supprimer ce compte ?')">
+                        <input type="hidden" name="email" value="<%= account.email %>">
+                        <button name="action" class="danger" value="DELETE">Supprimer</button>
+                    </form>
+                </div>
+            <% } else { %>
+                <small>Votre compte</small>
             <% } %>
         </article>
     <% } %>

@@ -113,7 +113,7 @@ async function main() {
         },
     });
 
-    console.log("Seed Helpdesk terminé : 3 comptes de demo, 4 tickets et leurs commentaires.");
+    console.log("Seed NODE.EXE terminé : 3 comptes de demo, 4 tickets et leurs commentaires.");
 
 }
 

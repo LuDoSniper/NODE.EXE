@@ -1,38 +1,59 @@
 <%- include("header") %>
 <main data-id="<%= ticket.publicId %>">
-    <h1><%= ticket.title %></h1>
+    <a class="back-link" href="/">&lt; Retour aux tickets</a>
+    <h1 class="page-title"><%= ticket.title %></h1>
     <section id="live" aria-live="polite">
-        <article>
-            <strong><%= labels[ticket.status] %> · <%= priorities[ticket.priority] %></strong>
-            <p>Ouvert par <%= ticket.author.email %> · <%= ticket.assignedTech?.email ?? "Non attribué" %></p>
-            <p class="text"><%= ticket.description %></p>
-            <% if (user.role !== "USER") { %>
-                <% if (["OPEN", "IN_PROGRESS"].includes(ticket.status) &&
-                    (ticket.assignedTechId === null || (user.role === "ADMIN" && ticket.assignedTechId !== user.id))) { %>
-                    <button data-status="IN_PROGRESS">Prendre en charge</button>
+        <article class="panel ticket-detail" data-state="<%= ticket.status %>">
+            <div class="ticket-tags">
+                <span class="status" data-state="<%= ticket.status %>"><%= labels[ticket.status] %></span>
+                <span class="priority" data-level="<%= ticket.priority %>"><%= priorities[ticket.priority] %></span>
+            </div>
+            <dl class="ticket-info">
+                <div><dt>Auteur</dt><dd><%= ticket.author.email %></dd></div>
+                <div><dt>Technicien</dt><dd><%= ticket.assignedTech?.email ?? "Non attribué" %></dd></div>
+                <div><dt>Création</dt><dd><%= ticket.createdAt.toLocaleString("fr-FR") %></dd></div>
+            </dl>
+            <p class="text description"><%= ticket.description %></p>
+            <div class="actions">
+                <% if (user.role !== "USER") { %>
+                    <% if (["OPEN", "IN_PROGRESS"].includes(ticket.status) &&
+                        (ticket.assignedTechId === null || (user.role === "ADMIN" && ticket.assignedTechId !== user.id))) { %>
+                        <button data-status="IN_PROGRESS">Prendre en charge</button>
+                    <% } %>
+                    <% if (ticket.status === "IN_PROGRESS") { %>
+                        <button data-status="RESOLVED">Résoudre</button>
+                    <% } %>
+                    <% if (ticket.status === "RESOLVED") { %>
+                        <button data-status="CLOSED">Fermer</button>
+                    <% } %>
                 <% } %>
-                <% if (ticket.status === "IN_PROGRESS") { %>
-                    <button data-status="RESOLVED">Résoudre</button>
+                <% if (ticket.status === "RESOLVED" && user.id === ticket.authorId) { %>
+                    <button data-status="OPEN">Rouvrir</button>
                 <% } %>
-                <% if (ticket.status === "RESOLVED") { %>
-                    <button data-status="CLOSED">Fermer</button>
-                <% } %>
-            <% } %>
-            <% if (ticket.status === "RESOLVED" && user.id === ticket.authorId) { %>
-                <button data-status="OPEN">Rouvrir</button>
-            <% } %>
+            </div>
         </article>
-        <h2>Commentaires (<%= ticket.comments.length %>)</h2>
+        <h2 class="section-title">Commentaires (<%= ticket.comments.length %>)</h2>
+        <% if (!ticket.comments.length) { %>
+            <p class="empty">Aucun commentaire.</p>
+        <% } %>
         <% for (const c of ticket.comments) { %>
-            <article>
-                <strong><%= c.author.email %> · <%= c.author.role %></strong>
-                <small><%= c.createdAt.toLocaleString("fr-FR") %></small>
+            <article class="panel comment">
+                <div class="comment-header">
+                    <strong><%= c.author.email %></strong>
+                    <span class="role"><%= c.author.role %></span>
+                    <small><%= c.createdAt.toLocaleString("fr-FR") %></small>
+                </div>
                 <p class="text"><%= c.content %></p>
             </article>
         <% } %>
+        <% if (ticket.status === "CLOSED") { %>
+            <p class="empty">Ce ticket est fermé. Les réponses sont désactivées.</p>
+        <% } %>
     </section>
-    <form id="comment" <%= ticket.status === "CLOSED" ? "hidden" : "" %>>
-        <label>Réponse <textarea name="content" maxlength="5000" required></textarea></label>
+    <form class="panel reply" id="comment" <%= ticket.status === "CLOSED" ? "hidden" : "" %>>
+        <label>Réponse
+            <textarea name="content" maxlength="5000" required></textarea>
+        </label>
         <button>Commenter</button>
     </form>
 </main>

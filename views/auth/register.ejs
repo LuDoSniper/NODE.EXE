@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -7,43 +6,50 @@
     <title>Inscription - NODE.EXE</title>
     <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-    <h1>Créer un compte</h1>
+<body class="auth-page">
+    <main class="panel auth-panel">
+        <a class="brand" href="/">
+            <span class="brand-mark" aria-hidden="true">&gt;_</span>
+            NODE<span class="brand-extension">.EXE</span>
+        </a>
+        <p class="auth-subtitle">Support technique</p>
+        <h1>Créer un compte</h1>
 
-    <% if (error) { %>
-        <p><%= error %></p>
-    <% } %>
+        <% if (error) { %>
+            <p class="auth-error" role="alert"><%= error %></p>
+        <% } %>
 
-    <form action="/register" method="POST">
-        <div>
-            <label for="email">Adresse email</label>
-            <input
-                type="email"
-                id="email"
-                name="email"
-                required
-                autocomplete="email"
-            >
-        </div>
+        <form action="/register" method="POST">
+            <div>
+                <label for="email">Adresse email</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    required
+                    autocomplete="email"
+                >
+            </div>
 
-        <div>
-            <label for="password">Mot de passe</label>
-            <input
-                type="password"
-                id="password"
-                name="password"
-                minlength="12"
-                required
-                autocomplete="new-password"
-            >
-        </div>
+            <div>
+                <label for="password">Mot de passe</label>
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    minlength="12"
+                    required
+                    autocomplete="new-password"
+                >
+            </div>
 
-        <button type="submit">S'inscrire</button>
-    </form>
+            <button type="submit">S'inscrire</button>
+        </form>
 
-    <p>
-        Déjà un compte ?
-        <a href="/login">Se connecter</a>
-    </p>
+        <p>
+            Déjà un compte ?
+            <a href="/login">Se connecter</a>
+        </p>
+    </main>
 </body>
 </html>

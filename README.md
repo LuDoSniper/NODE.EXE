@@ -1,4 +1,4 @@
-# Hesias Helpdesk
+# NODE.EXE
 
 Application de gestion des tickets d'incident, avec les rôles USER, TECH et ADMIN.
 

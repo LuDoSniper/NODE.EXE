@@ -1,10 +1,13 @@
 <%- include("header") %>
 <main>
-    <h1><%= user.role === "USER" ? "Mes tickets" : "Tous les tickets" %></h1>
-    <details>
+    <h1 class="page-title"><%= user.role === "USER" ? "Mes tickets" : "Tous les tickets" %></h1>
+
+    <details class="panel create-panel">
         <summary>Ouvrir un ticket</summary>
         <form id="create">
-            <label>Titre <input name="title" minlength="5" maxlength="120" required></label>
+            <label>Titre
+                <input name="title" minlength="5" maxlength="120" required>
+            </label>
             <label>Description
                 <textarea name="description" minlength="10" maxlength="5000" required></textarea>
             </label>
@@ -18,20 +21,33 @@
             <button>Créer le ticket</button>
         </form>
     </details>
-    <nav>
+
+    <nav class="filters" aria-label="Filtrer par statut">
         <a href="/" class="<%= !status ? 'active' : '' %>">Tous</a>
         <% for (const [key, label] of Object.entries(labels)) { %>
             <a href="/?status=<%= key %>" class="<%= status === key ? 'active' : '' %>"><%= label %></a>
         <% } %>
     </nav>
-    <section id="live" aria-live="polite">
-        <% if (!tickets.length) { %><p>Aucun ticket pour ce filtre.</p><% } %>
+
+    <section id="live" class="ticket-list" aria-live="polite">
+        <p class="list-count"><%= tickets.length %> ticket<%= tickets.length === 1 ? "" : "s" %></p>
+        <% if (!tickets.length) { %>
+            <p class="empty">Aucun ticket pour ce filtre.</p>
+        <% } %>
         <% for (const t of tickets) { %>
-            <article>
-                <a href="/tickets/<%= t.publicId %>"><%= t.title %></a>
-                <p><%= labels[t.status] %> · <%= priorities[t.priority] %> ·
-                    <%= t.assignedTechId === null ? "Non attribué" : "Attribué" %></p>
-                <small><%= t.createdAt.toLocaleString("fr-FR") %> · Commentaires (<%= t._count.comments %>)</small>
+            <article class="ticket-row" data-state="<%= t.status %>">
+                <div class="ticket-content">
+                    <a class="ticket-title" href="/tickets/<%= t.publicId %>"><%= t.title %></a>
+                    <p class="ticket-meta">
+                        <span><%= t.createdAt.toLocaleString("fr-FR") %></span>
+                        <span><%= t.assignedTechId === null ? "Non attribué" : "Attribué" %></span>
+                        <span>Commentaires (<%= t._count.comments %>)</span>
+                    </p>
+                </div>
+                <div class="ticket-tags">
+                    <span class="status" data-state="<%= t.status %>"><%= labels[t.status] %></span>
+                    <span class="priority" data-level="<%= t.priority %>"><%= priorities[t.priority] %></span>
+                </div>
             </article>
         <% } %>
     </section>
