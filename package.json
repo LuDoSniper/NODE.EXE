@@ -5,11 +5,11 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.ts",
-    "dev": "tsx --watch src/server.ts",
+    "dev": "node --watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "pretest": "cross-env DATABASE_URL=file:./data/test.db prisma migrate reset --force",
-    "test": "cross-env DATABASE_URL=file:./data/test.db JWT_SECRET=test-secret tsx --test --test-concurrency=1 tests/auth.test.ts tests/tickets.test.ts"
+    "test": "node --import ./tests/setup.ts --test --test-concurrency=1 tests/auth.test.ts tests/tickets.test.ts",
+    "demo": "node prisma/demo.ts"
   },
   "keywords": [],
   "type": "module",

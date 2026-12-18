@@ -608,3 +608,136 @@ test("GET /api/tickets/:publicId retourne un tableau vide si le ticket n'a aucun
 
     assert.deepEqual(ticket.comments, []);
 });
+
+const newPath = async () => {
+    const response = await request(app)
+        .post("/api/tickets")
+        .set("Cookie", authCookie)
+        .send(validTicket)
+        .expect(201);
+
+    assert.equal(response.headers.location, "/api/tickets/" + response.body.publicId);
+    return response.headers.location as string;
+};
+
+const patch = (path: string, cookie: string, status: TicketStatus) =>
+    request(app).patch(path).set("Cookie", cookie).send({ status });
+
+test("PATCH contrôle les droits, la forme et les transitions", async () => {
+    const path = await newPath();
+    await request(app).patch(path).send({ assignToMe: true }).expect(401);
+    await patch("/api/tickets/123", techCookie, "OPEN").expect(400);
+    await patch("/api/tickets/" + otherTicketPublicId, authCookie, "OPEN").expect(404);
+    await request(app).patch(path).set("Cookie", techCookie).send({ assignedTechId: 1 }).expect(400);
+    await request(app).patch(path).set("Cookie", techCookie).send({ assignToMe: true, status: "IN_PROGRESS" }).expect(400);
+    await patch(path, authCookie, "IN_PROGRESS").expect(403);
+    await patch(path, techCookie, "RESOLVED").expect(409);
+    await patch(path, adminCookie, "CLOSED").expect(409);
+});
+
+test("Prise en charge, résolution, réouverture puis fermeture", async () => {
+    const path = await newPath();
+    const response = await request(app)
+        .patch(path)
+        .set("Cookie", techCookie)
+        .send({ assignToMe: true })
+        .expect(200);
+
+    assert.equal(response.body.status, "IN_PROGRESS");
+    assert.equal(response.body.isAssigned, true);
+    assert.equal("assignedTechId" in response.body, false);
+
+    const resolved = await patch(path, techCookie, "RESOLVED").expect(200);
+    assert.ok(resolved.body.resolvedAt);
+    await patch(path, adminCookie, "OPEN").expect(403);
+    const reopened = await patch(path, authCookie, "OPEN").expect(200);
+    assert.equal(reopened.body.isAssigned, false);
+    assert.equal(reopened.body.resolvedAt, null);
+
+    await patch(path, adminCookie, "IN_PROGRESS").expect(200);
+    await patch(path, adminCookie, "RESOLVED").expect(200);
+    await patch(path, adminCookie, "CLOSED").expect(200);
+    await patch(path, authCookie, "OPEN").expect(409);
+    await patch(path, techCookie, "IN_PROGRESS").expect(409);
+    await request(app).post(path + "/comments").set("Cookie", adminCookie)
+        .send({ content: "Trop tard" }).expect(409);
+});
+
+test("Deux TECH en concurrence, puis reprise par un ADMIN", async () => {
+    const path = await newPath();
+    const other = await prisma.user.create({
+        data: {
+            email: "other.tech@tests.nodeexe.test",
+            role: "TECH",
+            passwordHash: await bcrypt.hash("TestPassword123!", 4),
+        },
+    });
+    const results = await Promise.all([
+        patch(path, techCookie, "IN_PROGRESS"),
+        patch(path, "token=" + signToken(other), "IN_PROGRESS"),
+    ]);
+
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    await patch(path, adminCookie, "IN_PROGRESS").expect(200);
+    const publicId = path.slice("/api/tickets/".length);
+    const ticket = await prisma.ticket.findUniqueOrThrow({ where: { publicId } });
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: "tickets.admin@tests.nodeexe.test" } });
+    assert.equal(ticket.assignedTechId, admin.id);
+});
+
+test("Commentaires validés, limités aux personnes autorisées et sans données internes", async () => {
+    const path = (await newPath()) + "/comments";
+    const post = (cookie: string, content: string) =>
+        request(app).post(path).set("Cookie", cookie).send({ content });
+
+    await request(app).post(path).send({ content: "Bonjour" }).expect(401);
+    await post(authCookie, "  ").expect(400);
+    await post("token=" + signToken({ id: otherUserId }), "Bonjour").expect(404);
+    for (const cookie of [authCookie, techCookie, adminCookie]) {
+        const response = await post(cookie, " Bonjour ").expect(201);
+        assert.equal(response.body.content, "Bonjour");
+        assert.deepEqual(Object.keys(response.body.author).sort(), ["email", "role"]);
+    }
+});
+
+test("Administration, rôle et révocation du JWT après suppression logique", async () => {
+    const email = "tickets.other@tests.nodeexe.test";
+    const cookie = "token=" + signToken({ id: otherUserId });
+    const manage = (who: string, action: string) =>
+        request(app).post("/admin").set("Cookie", who).type("form").send({ email, action });
+
+    await request(app).get("/admin").set("Cookie", techCookie).expect(403);
+    const page = await request(app).get("/admin").set("Cookie", adminCookie).expect(200);
+    assert.ok(page.text.includes(email));
+    assert.doesNotMatch(page.text, /passwordHash|\$2b\$/);
+    await manage(authCookie, "ADMIN").expect(403);
+    await manage(adminCookie, "INVALID").expect(400);
+    await manage(adminCookie, "TECH").expect(303);
+    const path = await newPath();
+    await patch(path, cookie, "IN_PROGRESS").expect(200);
+    await manage(adminCookie, "DELETE").expect(303);
+    await request(app).get("/api/tickets").set("Cookie", cookie).expect(401);
+    const ticket = await prisma.ticket.findUniqueOrThrow({
+        where: { publicId: path.slice("/api/tickets/".length) },
+    });
+    assert.equal(ticket.assignedTechId, null);
+    await patch(path, techCookie, "IN_PROGRESS").expect(200);
+});
+
+test("Les vues EJS appliquent les mêmes droits que l'API", async () => {
+    await request(app).get("/").expect(303).expect("Location", "/login");
+    const list = await request(app).get("/").set("Cookie", authCookie).expect(200);
+    assert.match(list.text, /Mes tickets/);
+    assert.ok(!list.text.includes(otherTicketPublicId));
+    await request(app).get("/tickets/" + otherTicketPublicId).set("Cookie", authCookie).expect(404);
+    await request(app).get("/tickets/" + otherTicketPublicId).set("Cookie", techCookie).expect(200);
+    await request(app).get("/API/TICKETS").expect(401).expect("Content-Type", /json/);
+});
+
+test("Une requête de modification provenant d'une autre origine est refusée", async () => {
+    await request(app).post("/api/tickets")
+        .set("Cookie", authCookie)
+        .set("Origin", "https://example.invalid")
+        .send(validTicket)
+        .expect(403);
+});

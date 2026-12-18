@@ -113,17 +113,14 @@ async function main() {
         },
     });
 
-    console.log("Seed NODE.EXE termine : 3 comptes de demo, 4 tickets et leurs commentaires.");
-    console.log("Identifiants de demonstration (pour usage local uniquement) :");
-    for (const account of [user, tech, admin]) {
-        console.log(`  ${account.role}: ${account.email} / ${DEMO_PASSWORD}`);
-    }
+    console.log("Seed Helpdesk terminé : 3 comptes de demo, 4 tickets et leurs commentaires.");
+
 }
 
 try {
     await main();
-} catch (error) {
-    console.error("Echec du seed :", error);
+} catch {
+    console.error("Échec du seed");
     process.exitCode = 1;
 } finally {
     await prisma.$disconnect();
