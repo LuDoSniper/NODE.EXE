@@ -46,8 +46,8 @@ export const loadUser: RequestHandler = async (req, res, next) => {
 export const requireAuth: RequestHandler = (req, res, next) => {
     if (req.user) return next();
 
-    if (req.originalUrl === "/api" || req.originalUrl.startsWith("/api/")) {
-        res.status(401).json({ error: "Authentication requiered" });
+    if (/^\/api(?:[/?]|$)/i.test(req.originalUrl)) {
+        res.status(401).json({ error: "Authentication required" });
         return;
     }
 
@@ -57,7 +57,7 @@ export const requireAuth: RequestHandler = (req, res, next) => {
 export const requireRole = (...allowedRoles: Role[]): RequestHandler => {
     return (req, res, next) => {
         if (!req.user) {
-            res.status(401).json({ error: "Authentication requiered" });
+            res.status(401).json({ error: "Authentication required" });
             return;
         }
 

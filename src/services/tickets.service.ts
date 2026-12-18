@@ -1,3 +1,4 @@
+import { HttpError } from "../HttpError.ts";
 import { prisma } from "../db.ts";
 import type { CreateTicketInput } from "../schemas/tickets.schema.ts";
 import type { Prisma, TicketPriority, TicketStatus } from "../../generated/prisma/client.ts";
@@ -83,4 +84,89 @@ export const getTicket = async (publicId: string, user: Pick<AuthenticatedUser, 
     ) return null;
 
     return ticket;
+};
+
+const findAccessible = async (
+    tx: Prisma.TransactionClient,
+    publicId: string,
+    user: AuthenticatedUser
+) => {
+    const ticket = await tx.ticket.findUnique({ where: { publicId } });
+
+    if (!ticket || (user.role === "USER" && ticket.authorId !== user.id)) {
+        throw new HttpError(404, "Ticket not found");
+    }
+
+    if (ticket.status === "CLOSED") throw new HttpError(409, "Ticket fermé");
+    return ticket;
+};
+
+export const updateTicket = (
+    publicId: string,
+    user: AuthenticatedUser,
+    status: TicketStatus
+) => {
+    return prisma.$transaction(async tx => {
+        const ticket = await findAccessible(tx, publicId, user);
+        const { id, authorId, assignedTechId } = ticket;
+        const data: Prisma.TicketUncheckedUpdateInput = { status };
+
+        if (status !== "OPEN" && user.role === "USER") {
+            throw new HttpError(403, "Accès refusé");
+        }
+
+        switch (status) {
+            case "OPEN":
+                if (user.id !== authorId) throw new HttpError(403, "Seul l’auteur peut rouvrir");
+                if (ticket.status !== "RESOLVED") throw new HttpError(409, "Ticket non résolu");
+
+                data.assignedTechId = null;
+                data.resolvedAt = null;
+                break;
+
+            case "IN_PROGRESS":
+                if (ticket.status === "RESOLVED") throw new HttpError(409, "Ticket déjà résolu");
+                if (assignedTechId !== null && assignedTechId !== user.id && user.role !== "ADMIN") {
+                    throw new HttpError(409, "Ticket déjà attribué");
+                }
+
+                data.assignedTechId = user.id;
+                break;
+
+            case "RESOLVED":
+                if (ticket.status !== "IN_PROGRESS") throw new HttpError(409, "Ticket hors traitement");
+
+                data.resolvedAt = new Date();
+                break;
+
+            case "CLOSED":
+                if (ticket.status !== "RESOLVED") throw new HttpError(409, "Ticket non résolu");
+                break;
+        }
+
+        return tx.ticket.update({
+            where: { id, status: ticket.status, assignedTechId },
+            data,
+        });
+    });
+};
+
+export const addComment = (
+    publicId: string,
+    user: AuthenticatedUser,
+    content: string
+) => {
+    return prisma.$transaction(async tx => {
+        const ticket = await findAccessible(tx, publicId, user);
+        const comment = await tx.comment.create({
+            data: { content, authorId: user.id, ticketId: ticket.id },
+            select: {
+                content: true,
+                createdAt: true,
+                author: { select: { email: true, role: true } },
+            },
+        });
+
+        return { comment, authorId: ticket.authorId };
+    });
 };

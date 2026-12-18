@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { requireAuth } from "../middlewares/auth.ts";
 import { validate } from "../middlewares/validate.ts";
-import { createTicketSchema, listTicketsQuerySchema, ticketPublicIdSchema, type CreateTicketInput } from "../schemas/tickets.schema.ts";
-import { createTicket, getTicket, listTickets } from "../services/tickets.service.ts";
+import { createTicketSchema, commentSchema, patchTicketSchema, listTicketsQuerySchema, ticketPublicIdSchema, type CreateTicketInput } from "../schemas/tickets.schema.ts";
+import { createTicket, getTicket, listTickets, updateTicket, addComment } from "../services/tickets.service.ts";
 import { toPublicTicket } from "../serializers/ticket.serializer.ts";
 
 export const router = Router();
@@ -15,7 +15,7 @@ router.post<{}, unknown, CreateTicketInput>(
         if (!req.user) return res.status(401).json({ message: "Unauthorized" });
 
         const ticket = await createTicket(req.body, req.user.id);
-        return res.status(201).json(toPublicTicket(ticket));
+        return res.location("/api/tickets/" + ticket.publicId).status(201).json(toPublicTicket(ticket));
     }
 );
 
@@ -48,4 +48,24 @@ router.get("/:publicId", requireAuth, async (req, res) => {
         ...toPublicTicket(ticket),
         comments: ticket.comments,
     });
+});
+
+router.patch("/:publicId", requireAuth, async (req, res) => {
+    if (!req.user) return res.status(401).json({ message: "Unauthorized" });
+
+    const publicId = ticketPublicIdSchema.parse(req.params.publicId);
+    const status = patchTicketSchema.parse(req.body);
+    const ticket = await updateTicket(publicId, req.user, status);
+
+    return res.status(200).json(toPublicTicket(ticket));
+});
+
+router.post("/:publicId/comments", requireAuth, async (req, res) => {
+    if (!req.user) return res.status(401).json({ message: "Unauthorized" });
+
+    const publicId = ticketPublicIdSchema.parse(req.params.publicId);
+    const { content } = commentSchema.parse(req.body);
+    const result = await addComment(publicId, req.user, content);
+
+    return res.status(201).json(result.comment);
 });

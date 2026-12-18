@@ -15,3 +15,12 @@ export const listTicketsQuerySchema = z.object({
 export type ListTicketsQuery = z.infer<typeof listTicketsQuerySchema>;
 
 export const ticketPublicIdSchema = z.uuidv7();
+
+export const patchTicketSchema = z.union([
+    z.strictObject({ assignToMe: z.literal(true) }),
+    z.strictObject({ status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]) }),
+]).transform(data => "status" in data ? data.status : "IN_PROGRESS");
+
+export const commentSchema = z.strictObject({
+    content: z.string().trim().min(1).max(5000),
+});

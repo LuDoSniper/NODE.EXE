@@ -1,28 +1,32 @@
-import type {RequestHandler, ErrorRequestHandler} from "express";
+import type { RequestHandler, ErrorRequestHandler } from "express";
+import { Prisma } from "../../generated/prisma/client.ts";
+import { ZodError } from "zod";
 import { HttpError } from "../HttpError.ts";
 
 export const notFound: RequestHandler = (_, res) => {
-    res.status(404).json({
-        error: "Unknown route",
-    });
+    res.status(404).json({ message: "Unknown route" });
 };
 
 export const errorHandler: ErrorRequestHandler = (err, _, res, next) => {
     if (res.headersSent) return next(err);
 
-    if (err instanceof SyntaxError && "body" in err) {
-        res.status(400).json({ error: "invalid JSON" });
-        return;
+    if (err instanceof ZodError) {
+        return res.status(400).json({ message: "Données invalides" });
     }
 
-    if (err instanceof HttpError && err.status === 401) {
-        res.status(401).json({ error: "Invalid credentials" })
-        return;
+    if (err instanceof HttpError) {
+        return res.status(err.status).json({ message: err.message });
     }
 
-    console.error(err);
+    if (err instanceof Prisma.PrismaClientKnownRequestError &&
+        ["P2002", "P2025", "P2034"].includes(err.code)) {
+        return res.status(409).json({ message: "Conflit de modification" });
+    }
 
-    res.status(500).json({
-        error: "Internal server error",
-    });
+    if ([400, 413, 415].includes(err?.status)) {
+        return res.status(err.status).json({ message: "Requête invalide" });
+    }
+
+    console.error("Erreur interne", err?.name);
+    return res.status(500).json({ message: "Erreur interne" });
 };
