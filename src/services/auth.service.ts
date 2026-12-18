@@ -63,7 +63,7 @@ export const signToken = (user: { id: number }): string => {
     );
 };
 
-export const verifyToken = (token: string): number => {
+export const verifySession = (token: string) => {
     const payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
 
     if (
@@ -74,5 +74,7 @@ export const verifyToken = (token: string): number => {
         typeof payload.exp !== "number"
     ) throw new Error("Invalid JWT");
 
-    return payload.id;
+    return { id: payload.id, exp: payload.exp };
 };
+
+export const verifyToken = (token: string) => verifySession(token).id;

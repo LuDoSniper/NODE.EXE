@@ -1,8 +1,12 @@
 import { createServer } from "node:http";
+import cookieParser from "cookie-parser";
 import { app } from "./app.ts";
+import { io } from "./realtime.ts";
 
-const PORT = Number(process.env.PORT ?? 3000);
+const port = Number(process.env.PORT ?? 3000);
+const server = createServer(app);
 
-const httpServer = createServer(app);
+io.attach(server);
+io.engine.use(cookieParser());
 
-httpServer.listen(PORT, () => console.log("Server started at http://localhost:3000"));
+server.listen(port, "127.0.0.1", () => console.log("http://127.0.0.1:" + port));

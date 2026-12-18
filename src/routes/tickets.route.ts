@@ -1,3 +1,4 @@
+import { notifyTicket } from "../realtime.ts";
 import { Router } from "express";
 import { requireAuth } from "../middlewares/auth.ts";
 import { validate } from "../middlewares/validate.ts";
@@ -15,6 +16,7 @@ router.post<{}, unknown, CreateTicketInput>(
         if (!req.user) return res.status(401).json({ message: "Unauthorized" });
 
         const ticket = await createTicket(req.body, req.user.id);
+        notifyTicket(ticket.authorId);
         return res.location("/api/tickets/" + ticket.publicId).status(201).json(toPublicTicket(ticket));
     }
 );
@@ -57,6 +59,7 @@ router.patch("/:publicId", requireAuth, async (req, res) => {
     const status = patchTicketSchema.parse(req.body);
     const ticket = await updateTicket(publicId, req.user, status);
 
+    notifyTicket(ticket.authorId);
     return res.status(200).json(toPublicTicket(ticket));
 });
 
@@ -67,5 +70,6 @@ router.post("/:publicId/comments", requireAuth, async (req, res) => {
     const { content } = commentSchema.parse(req.body);
     const result = await addComment(publicId, req.user, content);
 
+    notifyTicket(result.authorId);
     return res.status(201).json(result.comment);
 });

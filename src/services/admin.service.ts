@@ -1,4 +1,4 @@
-import type { Role } from "../../generated/prisma/client.ts";
+import type { Prisma, Role } from "../../generated/prisma/client.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../HttpError.ts";
 
@@ -23,16 +23,25 @@ export const changeAccount = (adminId: number, email: string, action: Role | "DE
             data: action === "DELETE" ? { deletedAt: new Date() } : { role: action },
         });
 
+        let authorIds: number[] = [];
+
         if (action === "DELETE" || action === "USER") {
+            const where: Prisma.TicketWhereInput = {
+                assignedTechId: account.id,
+                status: { in: ["OPEN", "IN_PROGRESS"] },
+            };
+            const tickets = await tx.ticket.findMany({
+                where,
+                select: { authorId: true },
+            });
+            authorIds = [...new Set(tickets.map(ticket => ticket.authorId))];
+
             await tx.ticket.updateMany({
-                where: {
-                    assignedTechId: account.id,
-                    status: { in: ["OPEN", "IN_PROGRESS"] },
-                },
+                where,
                 data: { assignedTechId: null },
             });
         }
 
-        return account.id;
+        return { id: account.id, authorIds };
     });
 };
